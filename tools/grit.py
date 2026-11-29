@@ -5,10 +5,10 @@ import mmap
 import os
 import platform
 import re
+import secrets
 import shutil
 import subprocess
 import sys
-import secrets
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,6 +25,7 @@ CONFORMANCE_DIRECTORY = ROOT / "build" / "conformance" / "generated"
 CONFORMANCE_BUILD_ARGUMENTS = ["tests=yes", "grit_conformance=yes", "extra_suffix=conformance"]
 GAME_TIMEOUT_SECONDS = 300
 SANITIZER_OPTIONS = ("use_asan", "use_ubsan", "use_lsan", "use_tsan", "use_msan")
+ENCRYPTION_KEY_VARIABLE = "SCRIPT_AES256_ENCRYPTION_KEY"
 
 
 def run(command, cwd=None):
@@ -88,11 +89,8 @@ def find_binary(engine, target, scons_arguments=()):
 
 def setup(arguments):
     engine = Path(arguments.engine).resolve()
-
-    # Ensure that the key exists during the initial setup, otherwise generate it and save it in the .env file.
     if getattr(arguments, "encrypt", False):
         define_pck_encryption()
-
     if not engine.exists():
         if arguments.godot_repository:
             run(["git", "-C", arguments.godot_repository, "worktree", "add", "--detach", engine, GODOT_TAG])
@@ -586,77 +584,45 @@ def install(arguments):
         print(f'  export PATH="{bin_directory}:$PATH"')
 
 
-def create_pck_key(project_dir = None):
-    # AES-256
-    key = secrets.token_bytes(32).hex()
-
-    if project_dir is None or not Path(project_dir).is_dir():
-        project_dir = Path.cwd()
-    else:
-        project_dir = Path(project_dir)
-
-    # Append Encryption Key
-    env_file = project_dir / ".env"
-
-    lines = []
-    if env_file.is_file():
-        lines = [
-            l for l in env_file.read_text(encoding="utf-8").splitlines()
-            if not l.startswith("SCRIPT_AES256_ENCRYPTION_KEY=")
-        ]
-        
-    lines.append(f"SCRIPT_AES256_ENCRYPTION_KEY={key}")
-    env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")  
-
-    print(f"\nYour script encryption key is: {key}\nSaved in: {env_file}\n\n")
+def is_valid_encryption_key(key):
+    try:
+        return len(bytes.fromhex(key)) == 32
+    except ValueError:
+        return False
 
 
-    os.environ["SCRIPT_AES256_ENCRYPTION_KEY"] = key
-
-
-def restore_pck_key(project_dir = None):
-    key = os.getenv("SCRIPT_AES256_ENCRYPTION_KEY")
-
-    if key is not None:
-        if len(key) != 64:
-            sys.exit("AES-256 key must be 32 bytes (64 hex characters)")
-        return key
-    
-    current_dir = Path.cwd().resolve()
-    check_scope = [current_dir]
-
-    if project_dir is not None:
-        project_dir = Path(project_dir).resolve()
-
-        if project_dir != current_dir:
-            check_scope.insert(0, project_dir)
-
-
-    for directory in check_scope:
-        env_file = Path(directory) / ".env"
-
-        if not env_file.is_file():
-            continue
-
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            key, equ, value = line.partition("=")
-            if equ and key.strip() == "SCRIPT_AES256_ENCRYPTION_KEY":
-                key = value.strip()
-
-                if len(key) != 64:
-                    sys.exit("AES-256 is corrupted, key must be 32 bytes (64 hex characters)!")
-
-                os.environ["SCRIPT_AES256_ENCRYPTION_KEY"] = key
-                return key
-
+def read_encryption_key(env_file):
+    if not env_file.is_file():
+        return None
+    for line in env_file.read_text(encoding="utf-8").splitlines():
+        name, separator, value = line.partition("=")
+        if separator and name.strip() == ENCRYPTION_KEY_VARIABLE:
+            return value.strip()
     return None
 
 
-def define_pck_encryption():
-    project_dir = Path.cwd()
+def write_encryption_key(env_file, key):
+    lines = []
+    if env_file.is_file():
+        lines = [line for line in env_file.read_text(encoding="utf-8").splitlines() if not line.startswith(f"{ENCRYPTION_KEY_VARIABLE}=")]
+    lines.append(f"{ENCRYPTION_KEY_VARIABLE}={key}")
+    env_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    if restore_pck_key(project_dir) is None:
-        create_pck_key(project_dir)
+
+def define_pck_encryption():
+    env_file = Path.cwd() / ".env"
+    key = os.environ.get(ENCRYPTION_KEY_VARIABLE)
+    source = f"the {ENCRYPTION_KEY_VARIABLE} environment variable"
+    if key is None:
+        key = read_encryption_key(env_file)
+        source = str(env_file)
+    if key is None:
+        key = secrets.token_hex(32)
+        write_encryption_key(env_file, key)
+        print(f"Grit: created a new PCK encryption key and saved it in {env_file}: {key}", flush=True)
+    elif not is_valid_encryption_key(key):
+        sys.exit(f"The PCK encryption key from {source} is not 64 hexadecimal characters.")
+    os.environ[ENCRYPTION_KEY_VARIABLE] = key
 
 
 def main():

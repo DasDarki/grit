@@ -167,7 +167,7 @@ python3 tools/grit.py build template_release --generated path/to/project/.godot/
 
 ### Compiling with an encryption key
 
-To create an game/template using an AES256 encryption key, you must add the --encrypt parameter.
+To build a game or template with an AES256 encryption key, add the `--encrypt` parameter.
 
 ```sh
 # Using game command
@@ -177,9 +177,9 @@ grit game path/to/project "Linux" --encrypt
 python3 tools/grit.py build template_release --generated path/to/project/.godot/grit/generated --encrypt
 ```
 
-This creates or retrieves an AES256 key as an environment variable, enabling the creation of an game/template capable of handling PCK encryption.
+This creates or retrieves an AES256 key as an environment variable, so the game or template can load encrypted PCK files.
 
-When a new key is created, it is saved in a ".env" file, which you can then use in your export preset.
+When a new key is created, it is saved in a `.env` file in the current directory, which you can then use in your export preset.
 
 Keep in mind that you must add the key to your export preset to be able to export your project with PCK encryption, following the same steps outlined in the [official Godot documentation](https://docs.godotengine.org/en/stable/engine_details/development/compiling/compiling_with_script_encryption_key.html) starting from step 4.
 
