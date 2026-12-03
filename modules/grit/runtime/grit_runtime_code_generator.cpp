@@ -59,6 +59,8 @@ GDScriptFunction *GritRuntimeCodeGenerator::write_end() {
 	const bool is_native_candidate = compiled_function && !class_path.is_empty();
 	const String key = is_native_candidate ? GritRegistry::make_key(class_path, function_name, initial_line) : String();
 
+	nesting.leave();
+
 	if (nesting.is_nested()) {
 		if (is_native_candidate) {
 			NestedFunction nested;
