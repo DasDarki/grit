@@ -535,14 +535,28 @@ _FORCE_INLINE_ const PropertyAccessor *usable_accessor(const PropertyAccessor &p
 	return &p_accessor;
 }
 
-_FORCE_INLINE_ const PropertyAccessor *member_getter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
+_FORCE_INLINE_ const PropertyAccessor *resolve_member_getter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
 	const PropertyAccessors *accessors = property_accessors(p_object, r_cache, p_name);
 	return accessors ? usable_accessor(accessors->getter, p_object, p_type) : nullptr;
 }
 
-_FORCE_INLINE_ const PropertyAccessor *member_setter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
+_FORCE_INLINE_ const PropertyAccessor *resolve_member_setter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
 	const PropertyAccessors *accessors = property_accessors(p_object, r_cache, p_name);
 	return accessors ? usable_accessor(accessors->setter, p_object, p_type) : nullptr;
+}
+
+_FORCE_INLINE_ const PropertyAccessor *member_getter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
+	if (unlikely(!p_object) || GritRuntimeAccess::has_extension(p_object)) {
+		return nullptr;
+	}
+	return resolve_member_getter(p_object, r_cache, p_name, p_type);
+}
+
+_FORCE_INLINE_ const PropertyAccessor *member_setter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
+	if (unlikely(!p_object) || GritRuntimeAccess::has_extension(p_object)) {
+		return nullptr;
+	}
+	return resolve_member_setter(p_object, r_cache, p_name, p_type);
 }
 
 _FORCE_INLINE_ const PropertyAccessor *named_getter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
@@ -553,7 +567,7 @@ _FORCE_INLINE_ const PropertyAccessor *named_getter(Object *p_object, PropertyCa
 	if (instance && script_intercepts_get(instance, p_name)) {
 		return nullptr;
 	}
-	return member_getter(p_object, r_cache, p_name, p_type);
+	return resolve_member_getter(p_object, r_cache, p_name, p_type);
 }
 
 _FORCE_INLINE_ const PropertyAccessor *named_setter(Object *p_object, PropertyCache &r_cache, const StringName &p_name, Variant::Type p_type) {
@@ -564,7 +578,7 @@ _FORCE_INLINE_ const PropertyAccessor *named_setter(Object *p_object, PropertyCa
 	if (instance && script_intercepts_set(instance, p_name)) {
 		return nullptr;
 	}
-	return member_setter(p_object, r_cache, p_name, p_type);
+	return resolve_member_setter(p_object, r_cache, p_name, p_type);
 }
 
 Variant read_object_property(const PropertyAccessor &p_getter, Object *p_object);
