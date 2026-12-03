@@ -9,6 +9,8 @@ class GritExportPlugin : public EditorExportPlugin {
 	uint64_t customization_hash = 0;
 	EditorExportPreset::ScriptExportMode script_mode = EditorExportPreset::MODE_SCRIPT_BINARY_TOKENS_COMPRESSED;
 
+	static bool override_export_source(const String &p_path, String &r_source);
+
 protected:
 	virtual void _export_begin(const HashSet<String> &p_features, bool p_debug, const String &p_path, int p_flags) override;
 	virtual void _export_file(const String &p_path, const String &p_type, const HashSet<String> &p_features) override;
@@ -24,4 +26,5 @@ public:
 	static constexpr const char *OPTION_STRIP_SCRIPTS = "grit/strip_scripts";
 
 	virtual String get_name() const override { return "Grit"; }
+	virtual ~GritExportPlugin() override;
 };
