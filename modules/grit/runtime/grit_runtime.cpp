@@ -1751,4 +1751,77 @@ bool iterate_next(const Variant &p_container, Variant &r_counter, Variant &r_ite
 	return true;
 }
 
+#if GRIT_GODOT_AT_LEAST(4, 8)
+static Object *iterated_object(const Variant &p_container, const GritFrame &p_frame, int p_line) {
+#ifdef DEBUG_ENABLED
+	bool was_freed = false;
+	Object *object = p_container.get_validated_object_with_check(was_freed);
+	if (was_freed) {
+		report_error(p_frame, p_line, "Trying to iterate on a previously freed object.");
+	} else if (!object) {
+		report_error(p_frame, p_line, "Trying to iterate on a null value.");
+	}
+	return object;
+#else
+	return p_container.get_validated_object();
+#endif
+}
+
+#ifdef DEBUG_ENABLED
+static void report_iterator_error(Object *p_object, const String &p_method, const GritFrame &p_frame, int p_line) {
+	report_error(p_frame, p_line, vformat(R"(There was an error calling "%s" on iterator object of type "%s".)", p_method, GDScript::debug_get_script_name(p_object->get_script_instance()->get_script())));
+}
+#endif
+
+static bool get_object_iterator(Object *p_object, Variant &r_state, Variant &r_iterator, const GritFrame &p_frame, int p_line) {
+	const Variant *state = &(*VariantInternal::get_array(&r_state))[0];
+	Callable::CallError call_error;
+	r_iterator = p_object->callp(CoreStringName(_iter_get), &state, 1, call_error);
+#ifdef DEBUG_ENABLED
+	if (call_error.error != Callable::CallError::CALL_OK) {
+		report_iterator_error(p_object, "_iter_get", p_frame, p_line);
+		return false;
+	}
+#endif
+	return true;
+}
+
+bool iterate_object_begin(const Variant &p_container, Variant &r_state, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line) {
+	Object *object = iterated_object(p_container, p_frame, p_line);
+	if (!object) {
+		return false;
+	}
+	Array state = { Variant() };
+	VariantInternal::initialize(&r_state, Variant::ARRAY);
+	*VariantInternal::get_array(&r_state) = state;
+	const Variant *argument = &r_state;
+	Callable::CallError call_error;
+	r_continue = object->callp(CoreStringName(_iter_init), &argument, 1, call_error).booleanize();
+#ifdef DEBUG_ENABLED
+	if (state.size() != 1 || call_error.error != Callable::CallError::CALL_OK) {
+		report_iterator_error(object, "_iter_next", p_frame, p_line);
+		return false;
+	}
+#endif
+	return !r_continue || get_object_iterator(object, r_state, r_iterator, p_frame, p_line);
+}
+
+bool iterate_object_next(const Variant &p_container, Variant &r_state, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line) {
+	Object *object = iterated_object(p_container, p_frame, p_line);
+	if (!object) {
+		return false;
+	}
+	const Variant *argument = &r_state;
+	Callable::CallError call_error;
+	r_continue = object->callp(CoreStringName(_iter_next), &argument, 1, call_error).booleanize();
+#ifdef DEBUG_ENABLED
+	if (VariantInternal::get_array(&r_state)->size() != 1 || call_error.error != Callable::CallError::CALL_OK) {
+		report_iterator_error(object, "_iter_next", p_frame, p_line);
+		return false;
+	}
+#endif
+	return !r_continue || get_object_iterator(object, r_state, r_iterator, p_frame, p_line);
+}
+#endif
+
 }
