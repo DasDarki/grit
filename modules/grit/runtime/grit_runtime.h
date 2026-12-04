@@ -752,5 +752,9 @@ bool return_typed_script(const Variant &p_value, const Variant &p_script_type, V
 
 bool iterate_begin(const Variant &p_container, Variant &r_counter, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line);
 bool iterate_next(const Variant &p_container, Variant &r_counter, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line);
+#if GRIT_GODOT_AT_LEAST(4, 8)
+bool iterate_object_begin(const Variant &p_container, Variant &r_state, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line);
+bool iterate_object_next(const Variant &p_container, Variant &r_state, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line);
+#endif
 
 }

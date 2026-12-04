@@ -71,6 +71,7 @@ class GritCppEmitter {
 	bool is_native(const GritOperand &p_operand) const;
 	const GritType &type_of(int p_type) const;
 	Variant::Type static_type_of(const GritOperand &p_operand) const;
+	bool iterates_object(const GritOperand &p_container) const;
 	Variant::Type value_type_of(const GritOperand &p_operand) const;
 	StringName native_class_of(const GritOperand &p_operand) const;
 	bool object_value_assignable(const GritOperand &p_value, const StringName &p_class) const;

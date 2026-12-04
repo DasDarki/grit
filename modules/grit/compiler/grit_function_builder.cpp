@@ -2,11 +2,42 @@
 
 #include "grit_cpp_emitter.h"
 
+#include "grit/grit_godot_compat.h"
 #include "grit/runtime/grit_signature.h"
 
 #include "modules/gdscript/gdscript.h"
 
 #include "core/object/method_bind.h"
+
+static bool is_cleared_at_end_of_statement(const GDScriptDataType &p_type) {
+#if GRIT_GODOT_AT_LEAST(4, 8)
+	if (p_type.kind != GDScriptDataType::BUILTIN) {
+		return true;
+	}
+	switch (p_type.builtin_type) {
+		case Variant::NIL:
+		case Variant::OBJECT:
+		case Variant::DICTIONARY:
+		case Variant::ARRAY:
+		case Variant::PACKED_BYTE_ARRAY:
+		case Variant::PACKED_INT32_ARRAY:
+		case Variant::PACKED_INT64_ARRAY:
+		case Variant::PACKED_FLOAT32_ARRAY:
+		case Variant::PACKED_FLOAT64_ARRAY:
+		case Variant::PACKED_STRING_ARRAY:
+		case Variant::PACKED_VECTOR2_ARRAY:
+		case Variant::PACKED_VECTOR3_ARRAY:
+		case Variant::PACKED_COLOR_ARRAY:
+		case Variant::PACKED_VECTOR4_ARRAY:
+		case Variant::VARIANT_MAX:
+			return true;
+		default:
+			return false;
+	}
+#else
+	return p_type.can_contain_object();
+#endif
+}
 
 Variant::Type GritFunctionBuilder::storage_for_type(const GDScriptDataType &p_type) {
 	if (p_type.kind != GDScriptDataType::BUILTIN || !grit_is_unboxed_type(p_type.builtin_type)) {
@@ -340,7 +371,7 @@ void GritFunctionBuilder::add_temporary(uint32_t p_slot, const GDScriptDataType 
 	if (!slot) {
 		TemporarySlot new_slot;
 		new_slot.variable = add_variable(GritVariable::Role::TEMPORARY, p_type, String());
-		new_slot.can_contain_object = p_type.can_contain_object();
+		new_slot.can_contain_object = is_cleared_at_end_of_statement(p_type);
 		temporary_slots.insert(p_slot, new_slot);
 	} else if (function.variables[slot->variable].storage != storage_for_type(p_type)) {
 		reject("temporary slot reused with a different storage");
