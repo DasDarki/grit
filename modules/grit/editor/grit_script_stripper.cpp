@@ -1,5 +1,7 @@
 #include "grit_script_stripper.h"
 
+#include "grit/grit_godot_compat.h"
+
 #include "modules/gdscript/gdscript_analyzer.h"
 
 String GritScriptStripper::function_id(const String &p_class_path, const StringName &p_name) {
@@ -84,14 +86,22 @@ void GritScriptStripper::strip_class(const GDScriptParser::ClassNode *p_class, c
 				const String id = function_id(p_class_path, member.function->identifier->name);
 				if (strippable->has(id)) {
 					const GDScriptParser::TypeNode *return_type = member.function->return_type;
+#if GRIT_GODOT_AT_LEAST(4, 8)
+					strip_function(member.function, id, return_type ? stub(return_type->resolved_type, return_type) : String("pass"));
+#else
 					strip_function(member.function, id, return_type ? stub(return_type->get_datatype(), return_type) : String("pass"));
+#endif
 				}
 			} break;
 			case GDScriptParser::ClassNode::Member::VARIABLE: {
 				const GDScriptParser::VariableNode *variable = member.variable;
 				if (variable->property == GDScriptParser::VariableNode::PROP_INLINE) {
 					strip_accessor(variable->setter, p_class_path, "pass");
+#if GRIT_GODOT_AT_LEAST(4, 8)
+					strip_accessor(variable->getter, p_class_path, stub(variable->type_constraint, variable->datatype_specifier));
+#else
 					strip_accessor(variable->getter, p_class_path, stub(variable->get_datatype(), variable->datatype_specifier));
+#endif
 				}
 			} break;
 			case GDScriptParser::ClassNode::Member::CLASS:
