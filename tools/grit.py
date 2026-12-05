@@ -14,8 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GODOT_REMOTE = "https://github.com/godotengine/godot.git"
 GODOT_VERSIONS = {
-    "4.7": {"name": "4.7.2-stable", "ref": "4.7.2-stable", "status": None},
-    "4.8": {"name": "4.8-rc1", "ref": "7c97c297793ce4711679491d34693a5719a79ebe", "status": "rc1"},
+    "4.7": {"name": "4.7.2-stable", "ref": "4.7.2-stable", "status": None, "needs_zstd": False},
+    "4.8": {"name": "4.8-rc1", "ref": "7c97c297793ce4711679491d34693a5719a79ebe", "status": "rc1", "needs_zstd": True},
 }
 DEFAULT_GODOT_VERSION = "4.7"
 GENERATED_DIRECTORY = Path(".godot") / "grit" / "generated"
@@ -491,6 +491,18 @@ def find_python():
     return None, None
 
 
+def find_zstd_module():
+    import importlib.util
+
+    for module in ("compression.zstd", "zstandard"):
+        try:
+            if importlib.util.find_spec(module) is not None:
+                return module
+        except ModuleNotFoundError:
+            continue
+    return None
+
+
 def doctor(arguments):
     engine = Path(arguments.engine).resolve()
     checks = []
@@ -522,6 +534,11 @@ def doctor(arguments):
             scons_detail += " (need 4.0 or newer)"
     checks.append(("scons", scons_ok, scons_detail))
 
+    if godot_version()["needs_zstd"]:
+        zstd_module = find_zstd_module()
+        zstd_detail = zstd_module or "not found (needed for Godot 4.8: pip install zstandard, or use Python 3.14+)"
+        checks.append(("zstd for python", zstd_module is not None, zstd_detail))
+
     if sys.platform == "win32":
         compiler_detail = detect_msvc()
         checks.append(("C++ compiler", compiler_detail is not None, compiler_detail or "no MSVC found (install Visual Studio Build Tools with the C++ workload)"))
@@ -536,7 +553,7 @@ def doctor(arguments):
         pkg_path, pkg_version = which_version("pkg-config", ["--version"])
         checks.append(("pkg-config", pkg_path is not None, pkg_version or "not found (needed on Linux)"))
 
-    required_names = ("python 3.9+ on PATH", "git", "scons", "C++ compiler")
+    required_names = ("python 3.9+ on PATH", "git", "scons", "zstd for python", "C++ compiler")
     required_ok = all(ok for name, ok, _ in checks if name in required_names)
 
     engine_detail = str(engine) if engine.exists() else f"{engine} (run: grit setup)"
@@ -552,7 +569,8 @@ def doctor(arguments):
     if required_ok:
         print("All build prerequisites are present. Grit can be used.")
     else:
-        print("Missing prerequisites. Install git, SCons (4.0+) and a C++ compiler, then run grit doctor again.")
+        missing = ", ".join(name for name, ok, _ in checks if name in required_names and not ok)
+        print(f"Missing prerequisites: {missing}. Install them, then run grit doctor again.")
         sys.exit(1)
 
 
