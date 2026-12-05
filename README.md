@@ -129,7 +129,8 @@ grit build editor
 
 Grit builds against Godot 4.7.2-stable by default. Pass `--godot 4.8` before the command to use Godot 4.8-rc1
 instead, for example `grit --godot 4.8 setup` and `grit --godot 4.8 build editor`. Support for 4.8 is experimental
-while it is a release candidate.
+while it is a release candidate. Building Godot 4.8 also needs zstd support in Python: Python 3.14+ has it
+built in, older versions need `pip install zstandard`. `grit --godot 4.8 doctor` checks for it.
 
 By default the engine lives in `../godot-4.7` or `../godot-4.8`; use `--engine` to pick another location, or
 `setup --godot-repository <path>` to create a worktree from an existing Godot clone. Additional SCons options can be
