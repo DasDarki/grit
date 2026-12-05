@@ -2,14 +2,22 @@ name: CI (Windows)
 
 on:
   workflow_dispatch:
+    inputs:
+      godot:
+        description: Godot version to build against
+        type: choice
+        options:
+          - "4.7"
+          - "4.8"
+        default: "4.7"
 
 concurrency:
-  group: ci-windows-${{ github.ref }}
+  group: ci-windows-${{ github.ref }}-${{ inputs.godot }}
   cancel-in-progress: true
 
 jobs:
   conformance:
-    name: Windows build (MSVC)
+    name: Windows build (MSVC, Godot ${{ inputs.godot }})
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
@@ -28,16 +36,16 @@ jobs:
         uses: actions/cache@v4
         with:
           path: scons-cache
-          key: scons-windows-${{ github.sha }}
+          key: scons-windows-${{ inputs.godot }}-${{ github.sha }}
           restore-keys: |
-            scons-windows-
+            scons-windows-${{ inputs.godot }}-
 
       - name: Check the environment
         working-directory: grit
-        run: python tools/grit.py doctor
+        run: python tools/grit.py --godot ${{ inputs.godot }} doctor
 
       - name: Build the editor (MSVC compile check)
         working-directory: grit
         run: |
-          python tools/grit.py setup
-          python tools/grit.py build editor --jobs $env:NUMBER_OF_PROCESSORS accesskit=no d3d12=no optimize=none debug_symbols=no cache_path="${{ github.workspace }}/scons-cache"
+          python tools/grit.py --godot ${{ inputs.godot }} setup
+          python tools/grit.py --godot ${{ inputs.godot }} build editor --jobs $env:NUMBER_OF_PROCESSORS accesskit=no d3d12=no optimize=none debug_symbols=no cache_path="${{ github.workspace }}/scons-cache"
