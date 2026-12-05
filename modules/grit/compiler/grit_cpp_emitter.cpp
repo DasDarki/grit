@@ -169,6 +169,15 @@ Variant::Type GritCppEmitter::static_type_of(const GritOperand &p_operand) const
 	return type.kind == GritType::Kind::BUILTIN ? type.builtin_type : Variant::NIL;
 }
 
+bool GritCppEmitter::iterates_object(const GritOperand &p_container) const {
+#if GRIT_GODOT_AT_LEAST(4, 8)
+	const GritType::Kind kind = type_of(p_container.type).kind;
+	return kind == GritType::Kind::NATIVE || kind == GritType::Kind::SCRIPT;
+#else
+	return false;
+#endif
+}
+
 Variant::Type GritCppEmitter::value_type_of(const GritOperand &p_operand) const {
 	if (p_operand.kind == GritOperand::Kind::CONSTANT) {
 		return function->constant_types[p_operand.index];
@@ -819,7 +828,7 @@ bool GritCppEmitter::write_pointer_call(const GritStatement &p_statement, Scope 
 			if (!grit_is_pointer_type(return_type)) {
 				return false;
 			}
-			const String method_symbol = add_static("MethodBind *const", "method", "ClassDB::get_method(" + string_name(p_statement.class_name) + ", " + string_name(name) + ")");
+			const String method_symbol = add_static("const MethodBind *const", "method", "ClassDB::get_method(" + string_name(p_statement.class_name) + ", " + string_name(name) + ")");
 			r_scope.prelude.push_back("if (unlikely(!" + method_symbol + ")) { GritRuntime::report_error(frame, " + line + ", " + string_literal(vformat("Grit: method \"%s.%s\" is not available.", p_statement.class_name, name)) + "); " + error_return() + " }");
 			const String base = is_static ? String() : variant_value(p_statement.operands[0], r_scope);
 			const String arguments = pointer_arguments(p_statement, first, types, r_scope);
@@ -1861,7 +1870,7 @@ void GritCppEmitter::write_call(const GritStatement &p_statement) {
 		} break;
 		case GritOpcode::CALL_NATIVE_STATIC:
 		case GritOpcode::CALL_METHOD_BIND: {
-			const String method = add_static("MethodBind *const", "method", "ClassDB::get_method(" + string_name(p_statement.class_name) + ", " + string_name(p_statement.name) + ")");
+			const String method = add_static("const MethodBind *const", "method", "ClassDB::get_method(" + string_name(p_statement.class_name) + ", " + string_name(p_statement.name) + ")");
 			scope.prelude.push_back("if (unlikely(!" + method + ")) { GritRuntime::report_error(frame, " + line + ", " + string_literal(vformat("Grit: method \"%s.%s\" is not available.", p_statement.class_name, p_statement.name)) + "); " + error_return() + " }");
 			if (p_statement.opcode == GritOpcode::CALL_NATIVE_STATIC) {
 				const String arguments = arguments_array(p_statement, 0, scope);
@@ -2026,6 +2035,7 @@ void GritCppEmitter::write_control(const GritStatement &p_statement) {
 				const StatementState &state = statement_states[&p_statement];
 				const GritOperand &container_operand = p_statement.operands[0];
 				const GritOperand &target = p_statement.target;
+				const String iteration = iterates_object(container_operand) ? "GritRuntime::iterate_object" : "GritRuntime::iterate";
 				const String label = next_symbol("loop_continue");
 				open_scope(String());
 				String container = variable_name(container_operand.index);
@@ -2036,7 +2046,7 @@ void GritCppEmitter::write_control(const GritStatement &p_statement) {
 				const String counter = variable_name(p_statement.operands[1].index);
 				const String iterator = state.second.is_empty() ? variable_name(target.index) : state.second;
 				write_line(state.first + " = false;");
-				write_line(checked("GritRuntime::iterate_begin(" + container + ", " + counter + ", " + iterator + ", " + state.first + ", frame, " + line + ")"));
+				write_line(checked(iteration + "_begin(" + container + ", " + counter + ", " + iterator + ", " + state.first + ", frame, " + line + ")"));
 				open_scope("while (" + state.first + ")");
 				if (!state.second.is_empty()) {
 					write_line(variable_name(target.index) + " = " + take_expression(state.second, storage_of(target)) + ";");
@@ -2052,7 +2062,7 @@ void GritCppEmitter::write_control(const GritStatement &p_statement) {
 					write_line(label + ":");
 				}
 				loops.remove_at(loops.size() - 1);
-				write_line(checked("GritRuntime::iterate_next(" + container + ", " + counter + ", " + iterator + ", " + state.first + ", frame, " + line + ")"));
+				write_line(checked(iteration + "_next(" + container + ", " + counter + ", " + iterator + ", " + state.first + ", frame, call_scope.line)"));
 				close_scope();
 				if (!state.second.is_empty()) {
 					write_line(state.second + " = Variant();");
@@ -2066,6 +2076,7 @@ void GritCppEmitter::write_control(const GritStatement &p_statement) {
 			open_scope(String());
 			Scope scope;
 			const String container = variant_value(p_statement.operands[0], scope);
+			const String iteration = iterates_object(p_statement.operands[0]) ? "GritRuntime::iterate_object" : "GritRuntime::iterate";
 			const String counter = variant_base(p_statement.operands[1], scope);
 			const String iterator = variant_target(p_statement.target, scope);
 			const String iterating = next_symbol("iterating");
@@ -2074,7 +2085,7 @@ void GritCppEmitter::write_control(const GritStatement &p_statement) {
 				write_line(prelude);
 			}
 			write_line("bool " + iterating + " = false;");
-			write_line(checked("GritRuntime::iterate_begin(" + container + ", " + counter + ", " + iterator + ", " + iterating + ", frame, " + line + ")"));
+			write_line(checked(iteration + "_begin(" + container + ", " + counter + ", " + iterator + ", " + iterating + ", frame, " + line + ")"));
 			open_scope("while (" + iterating + ")");
 			for (const String &postlude : scope.postlude) {
 				write_line(postlude);
@@ -2090,7 +2101,7 @@ void GritCppEmitter::write_control(const GritStatement &p_statement) {
 				write_line(label + ":");
 			}
 			loops.remove_at(loops.size() - 1);
-			write_line(checked("GritRuntime::iterate_next(" + container + ", " + counter + ", " + iterator + ", " + iterating + ", frame, " + line + ")"));
+			write_line(checked(iteration + "_next(" + container + ", " + counter + ", " + iterator + ", " + iterating + ", frame, call_scope.line)"));
 			close_scope();
 			close_scope();
 		} break;

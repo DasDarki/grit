@@ -12,10 +12,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GODOT_TAG = "4.7.2-stable"
 GODOT_REMOTE = "https://github.com/godotengine/godot.git"
-PATCH_DIRECTORY = ROOT / "patches" / GODOT_TAG
-DEFAULT_ENGINE = ROOT.parent / "godot-4.7"
+GODOT_VERSIONS = {
+    "4.7": {"name": "4.7.2-stable", "ref": "4.7.2-stable", "status": None, "needs_zstd": False},
+    "4.8": {"name": "4.8-rc1", "ref": "7c97c297793ce4711679491d34693a5719a79ebe", "status": "rc1", "needs_zstd": True},
+}
+DEFAULT_GODOT_VERSION = "4.7"
 GENERATED_DIRECTORY = Path(".godot") / "grit" / "generated"
 FINGERPRINT_FILE = Path(".godot") / "grit" / "fingerprint"
 VM_FALLBACK_MESSAGE = "using the GDScript VM"
@@ -26,6 +28,17 @@ CONFORMANCE_BUILD_ARGUMENTS = ["tests=yes", "grit_conformance=yes", "extra_suffi
 GAME_TIMEOUT_SECONDS = 300
 SANITIZER_OPTIONS = ("use_asan", "use_ubsan", "use_lsan", "use_tsan", "use_msan")
 ENCRYPTION_KEY_VARIABLE = "SCRIPT_AES256_ENCRYPTION_KEY"
+
+
+selected_godot_version = DEFAULT_GODOT_VERSION
+
+
+def godot_version():
+    return GODOT_VERSIONS[selected_godot_version]
+
+
+def patch_directory():
+    return ROOT / "patches" / godot_version()["name"]
 
 
 def run(command, cwd=None):
@@ -93,11 +106,19 @@ def setup(arguments):
         define_pck_encryption()
     if not engine.exists():
         if arguments.godot_repository:
-            run(["git", "-C", arguments.godot_repository, "worktree", "add", "--detach", engine, GODOT_TAG])
+            repository = arguments.godot_repository
+            ref = godot_version()["ref"]
+            known = subprocess.run(["git", "-C", repository, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], capture_output=True)
+            if known.returncode != 0:
+                run(["git", "-C", repository, "fetch", GODOT_REMOTE, ref])
+                ref = "FETCH_HEAD"
+            run(["git", "-C", repository, "worktree", "add", "--detach", engine, ref])
         else:
-            run(["git", "clone", "--depth", "1", "--branch", GODOT_TAG, GODOT_REMOTE, engine])
+            run(["git", "init", "--quiet", engine])
+            run(["git", "-C", engine, "fetch", "--depth", "1", GODOT_REMOTE, godot_version()["ref"]])
+            run(["git", "-C", engine, "checkout", "--quiet", "--detach", "FETCH_HEAD"])
 
-    for patch in sorted(PATCH_DIRECTORY.glob("*.patch")):
+    for patch in sorted(patch_directory().glob("*.patch")):
         already_applied = subprocess.run(
             ["git", "-C", str(engine), "apply", "--reverse", "--check", str(patch)], capture_output=True
         )
@@ -385,11 +406,11 @@ def package(arguments):
         shutil.copy2(binary, destination)
         os.chmod(destination, 0o755)
         print(f"Packaged {destination}")
-    patch_directory = output / "patches" / GODOT_TAG
-    patch_directory.mkdir(parents=True, exist_ok=True)
-    for patch in sorted(PATCH_DIRECTORY.glob("*.patch")):
-        shutil.copy2(patch, patch_directory / patch.name)
-    (output / "GODOT_VERSION").write_text(GODOT_TAG + "\n", encoding="utf-8")
+    packaged_patches = output / "patches" / godot_version()["name"]
+    packaged_patches.mkdir(parents=True, exist_ok=True)
+    for patch in sorted(patch_directory().glob("*.patch")):
+        shutil.copy2(patch, packaged_patches / patch.name)
+    (output / "GODOT_VERSION").write_text(godot_version()["name"] + "\n", encoding="utf-8")
 
 
 def which_version(executable, arguments):
@@ -459,6 +480,18 @@ def find_python():
     return None, None
 
 
+def find_zstd_module():
+    import importlib.util
+
+    for module in ("compression.zstd", "zstandard"):
+        try:
+            if importlib.util.find_spec(module) is not None:
+                return module
+        except ModuleNotFoundError:
+            continue
+    return None
+
+
 def doctor(arguments):
     engine = Path(arguments.engine).resolve()
     checks = []
@@ -490,6 +523,11 @@ def doctor(arguments):
             scons_detail += " (need 4.0 or newer)"
     checks.append(("scons", scons_ok, scons_detail))
 
+    if godot_version()["needs_zstd"]:
+        zstd_module = find_zstd_module()
+        zstd_detail = zstd_module or "not found (needed for Godot 4.8: pip install zstandard, or use Python 3.14+)"
+        checks.append(("zstd for python", zstd_module is not None, zstd_detail))
+
     if sys.platform == "win32":
         compiler_detail = detect_msvc()
         checks.append(("C++ compiler", compiler_detail is not None, compiler_detail or "no MSVC found (install Visual Studio Build Tools with the C++ workload)"))
@@ -504,7 +542,7 @@ def doctor(arguments):
         pkg_path, pkg_version = which_version("pkg-config", ["--version"])
         checks.append(("pkg-config", pkg_path is not None, pkg_version or "not found (needed on Linux)"))
 
-    required_names = ("python 3.9+ on PATH", "git", "scons", "C++ compiler")
+    required_names = ("python 3.9+ on PATH", "git", "scons", "zstd for python", "C++ compiler")
     required_ok = all(ok for name, ok, _ in checks if name in required_names)
 
     engine_detail = str(engine) if engine.exists() else f"{engine} (run: grit setup)"
@@ -520,7 +558,8 @@ def doctor(arguments):
     if required_ok:
         print("All build prerequisites are present. Grit can be used.")
     else:
-        print("Missing prerequisites. Install git, SCons (4.0+) and a C++ compiler, then run grit doctor again.")
+        missing = ", ".join(name for name, ok, _ in checks if name in required_names and not ok)
+        print(f"Missing prerequisites: {missing}. Install them, then run grit doctor again.")
         sys.exit(1)
 
 
@@ -627,7 +666,8 @@ def define_pck_encryption():
 
 def main():
     parser = argparse.ArgumentParser(description="Grit development tool")
-    parser.add_argument("--engine", default=str(DEFAULT_ENGINE), help="Godot source tree used for building")
+    parser.add_argument("--godot", choices=sorted(GODOT_VERSIONS), default=DEFAULT_GODOT_VERSION, help="Godot version to build against")
+    parser.add_argument("--engine", help="Godot source tree used for building (default: ../godot-<version>)")
     commands = parser.add_subparsers(dest="command", required=True)
 
     setup_parser = commands.add_parser("setup", help="Check out Godot and apply the Grit patches")
@@ -686,6 +726,13 @@ def main():
 
     arguments, scons_arguments = parser.parse_known_args()
     arguments.scons_arguments = scons_arguments
+    global selected_godot_version
+    selected_godot_version = arguments.godot
+    if arguments.engine is None:
+        arguments.engine = str(ROOT.parent / f"godot-{arguments.godot}")
+    status = godot_version()["status"]
+    if status:
+        os.environ.setdefault("GODOT_VERSION_STATUS", status)
     arguments.handler(arguments)
 
 
