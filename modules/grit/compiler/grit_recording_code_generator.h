@@ -7,10 +7,15 @@
 
 #include "modules/gdscript/gdscript_byte_codegen.h"
 
+#include "core/templates/hash_set.h"
+
 class GritScriptRecording {
 	static thread_local GritScriptRecording *current;
 
 	GritScriptRecording *previous = nullptr;
+	HashSet<String> untyped_return_functions;
+
+	static String make_function_id(const String &p_class_path, const StringName &p_name);
 
 public:
 	const GDScript *script = nullptr;
@@ -19,6 +24,8 @@ public:
 	static GritScriptRecording *get_current() { return current; }
 
 	bool should_record(const GDScript *p_script) const;
+	void add_untyped_return(const String &p_class_path, const StringName &p_name);
+	bool has_untyped_return(const String &p_class_path, const StringName &p_name) const;
 
 	explicit GritScriptRecording(const GDScript *p_script);
 	~GritScriptRecording();

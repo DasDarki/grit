@@ -32,6 +32,18 @@ bool GritScriptRecording::should_record(const GDScript *p_script) const {
 	return script == root;
 }
 
+String GritScriptRecording::make_function_id(const String &p_class_path, const StringName &p_name) {
+	return p_class_path + "::" + String(p_name);
+}
+
+void GritScriptRecording::add_untyped_return(const String &p_class_path, const StringName &p_name) {
+	untyped_return_functions.insert(make_function_id(p_class_path, p_name));
+}
+
+bool GritScriptRecording::has_untyped_return(const String &p_class_path, const StringName &p_name) const {
+	return untyped_return_functions.has(make_function_id(p_class_path, p_name));
+}
+
 void GritRecordingCodeGenerator::reject(const String &p_reason) {
 	if (is_recording) {
 		builder.reject(p_reason);
@@ -145,6 +157,9 @@ void GritRecordingCodeGenerator::write_start(GDScript *p_script, const StringNam
 	is_recording = recording && recording->should_record(p_script);
 	class_path = is_recording ? GritRegistry::make_class_path(p_script) : String();
 	native_base = is_recording ? p_script->get_instance_base_type() : StringName();
+	if (is_recording && recording->has_untyped_return(class_path, p_function_name)) {
+		signature.return_type = GDScriptDataType();
+	}
 	if (is_recording) {
 		builder.begin(p_script->get_script_path(), p_function_name, p_return_type);
 	}
