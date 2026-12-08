@@ -7,13 +7,14 @@
 
 #include "modules/gdscript/gdscript.h"
 #include "modules/gdscript/gdscript_cache.h"
+#include "modules/gdscript/gdscript_parser.h"
 
 #include "core/crypto/crypto_core.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 
-static constexpr const char *GRIT_FORMAT_VERSION = "grit-format-5";
+static constexpr const char *GRIT_FORMAT_VERSION = "grit-format-6";
 
 void GritProjectCompiler::collect_files(const String &p_directory, Vector<String> &r_scripts, Vector<String> &r_resources) {
 	Ref<DirAccess> directory = DirAccess::open(p_directory);
@@ -136,6 +137,22 @@ HashSet<String> GritProjectCompiler::strippable_functions(const LocalVector<Grit
 	return strippable;
 }
 
+static void collect_untyped_returns(const GDScriptParser::ClassNode *p_class, const String &p_class_path, GritScriptRecording &r_recording) {
+	for (const GDScriptParser::ClassNode::Member &member : p_class->members) {
+		if (member.type == GDScriptParser::ClassNode::Member::CLASS) {
+			collect_untyped_returns(member.m_class, p_class_path + "::" + String(member.m_class->identifier->name), r_recording);
+			continue;
+		}
+		if (member.type != GDScriptParser::ClassNode::Member::FUNCTION || member.function->return_type != nullptr) {
+			continue;
+		}
+		const StringName &name = member.function->identifier->name;
+		if (name != GDScriptLanguage::get_singleton()->strings._init && name != GDScriptLanguage::get_singleton()->strings._static_init) {
+			r_recording.add_untyped_return(p_class_path, name);
+		}
+	}
+}
+
 static String normalize_newlines(const String &p_source) {
 	return p_source.replace("\r\n", "\n").replace("\r", "\n");
 }
@@ -156,6 +173,10 @@ Error GritProjectCompiler::compile_script(const ScriptSource &p_source, LocalVec
 	}
 
 	GritScriptRecording recording(script.ptr());
+	GDScriptParser parser;
+	if (parser.parse(p_source.code, p_source.path, false) == OK) {
+		collect_untyped_returns(parser.get_tree(), p_source.path, recording);
+	}
 	error = script->reload(true);
 	if (error != OK) {
 		ERR_PRINT(vformat("Grit: could not compile \"%s\".", p_source.path));
