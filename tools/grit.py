@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GODOT_REMOTE = "https://github.com/godotengine/godot.git"
 GODOT_VERSIONS = {
     "4.7": {"name": "4.7.2-stable", "ref": "4.7.2-stable", "status": None, "needs_zstd": False},
-    "4.8": {"name": "4.8-rc1", "ref": "7c97c297793ce4711679491d34693a5719a79ebe", "status": "rc1", "needs_zstd": True},
+    "4.8": {"name": "4.8-rc3", "ref": "3977c58c202fc13f62a41b0899656714d87844d7", "status": "rc3", "needs_zstd": True},
 }
 DEFAULT_GODOT_VERSION = "4.7"
 GENERATED_DIRECTORY = Path(".godot") / "grit" / "generated"
