@@ -44,8 +44,6 @@ void GritExportPlugin::_export_begin(const HashSet<String> &p_features, bool p_d
 		return;
 	}
 
-	const Ref<EditorExportPreset> preset = get_export_preset();
-	script_mode = preset.is_valid() ? preset->get_script_export_mode() : EditorExportPreset::MODE_SCRIPT_BINARY_TOKENS_COMPRESSED;
 	const bool strip_requested = bool(get_option(OPTION_STRIP_SCRIPTS));
 	const bool strip = strip_requested && !p_debug;
 	if (strip_requested && p_debug) {
@@ -69,18 +67,6 @@ void GritExportPlugin::_export_begin(const HashSet<String> &p_features, bool p_d
 	customization_hash = GritRegistry::make_pack_fingerprint(report.fingerprint, strip).hash64();
 	add_file(GritRegistry::get_fingerprint_path(), GritRegistry::make_pack_fingerprint(report.fingerprint, strip).to_utf8_buffer(), false);
 	print_line(vformat("Grit: generated C++ written to \"%s\". Rebuild the export template with grit_generated pointing there.", output_directory));
-}
-
-void GritExportPlugin::_export_file(const String &p_path, const String &p_type, const HashSet<String> &p_features) {
-	if (script_mode != EditorExportPreset::MODE_SCRIPT_TEXT) {
-		return;
-	}
-	const String *source = stripped_sources.getptr(p_path);
-	if (!source) {
-		return;
-	}
-	add_file(p_path, source->to_utf8_buffer(), false);
-	skip();
 }
 
 bool GritExportPlugin::_begin_customize_resources(const Ref<EditorExportPlatform> &p_platform, const Vector<String> &p_features) {
