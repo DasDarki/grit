@@ -31,7 +31,7 @@ private:
 		bool operator<(const ScriptSource &p_other) const { return path < p_other.path; }
 	};
 
-	static void collect_files(const String &p_directory, Vector<String> &r_scripts, Vector<String> &r_resources);
+	static void collect_files(const HashSet<String> &p_paths, Vector<String> &r_scripts, Vector<String> &r_resources);
 	static bool may_contain_builtin_scripts(const String &p_path);
 	static void collect_builtin_scripts(const Variant &p_value, const String &p_owner_path, HashSet<const Object *> &r_visited, Vector<ScriptSource> &r_sources);
 	static String compute_fingerprint(const Vector<ScriptSource> &p_sources, bool p_strip);
@@ -39,5 +39,7 @@ private:
 	static Error compile_script(const ScriptSource &p_source, LocalVector<GritFunction> &r_functions);
 
 public:
-	Error compile(const String &p_output_directory, bool p_strip, Report &r_report);
+	// p_paths are the files of the export, as Godot selects them (EditorExportPlugin::get_export_paths): grit compiles
+	// the scripts the pack holds, those files' own and the ones built into its scenes and resources, and no others.
+	Error compile(const HashSet<String> &p_paths, const String &p_output_directory, bool p_strip, Report &r_report);
 };
