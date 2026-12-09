@@ -86,6 +86,7 @@ func run() -> Array:
 	results.append(depth(3000))
 	results.append(accumulate([1, 2, 3, 4], 10))
 	results.append(sum_positive([3, -1, 4, -1, 5]))
+	results.append(GritGlobalStatics.triple(14))
 	var holder := Holder.new()
 	var item := Item.new()
 	holder.item = item
