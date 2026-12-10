@@ -53,8 +53,9 @@ exported game, and every function Grit cannot handle keeps running in the GDScri
 
 ## How it works
 
-1. **Engine patch.** A small patch to the GDScript module (see `patches/`) adds a hook to `GDScriptFunction::call` that
-   can jump into native code and lets Grit plug in its own code generator.
+1. **Engine patches.** Two small patches to the GDScript module (see `patches/`) add a hook to `GDScriptFunction::call`
+   that can jump into native code, let Grit plug in its own code generator and let it hand the stripped scripts to the
+   export.
 2. **Recording at export.** When you export, Grit recompiles every `.gd` file of the project and every script
    embedded in a scene or resource. Its code generator forwards everything to the normal bytecode generator and
    records the same instructions into an intermediate representation. The recording mirrors the VM decisions exactly,
@@ -120,7 +121,7 @@ working Python itself, and the build runs SCons under that same Python, so you d
 with `python3 tools/grit.py`.
 
 ```sh
-# Clone Godot 4.7.2-stable next to this repository and apply the Grit patch.
+# Clone Godot 4.7.2-stable next to this repository and apply the Grit patches.
 grit setup
 
 # Build the Godot editor with the Grit module.
@@ -130,6 +131,9 @@ grit build editor
 By default the engine lives in `../godot-4.7`; use `--engine` to pick another location, or
 `setup --godot-repository <path>` to create a worktree from an existing Godot clone. Additional SCons options can be
 appended to any command, for example `linker=lld`.
+
+When Grit gains a new patch, run `grit setup` again on an existing engine: it applies only the patches that are
+missing. `grit build` stops with a hint if a patch is not applied.
 
 ### One command to a packed game
 
@@ -260,7 +264,7 @@ and the time, which is what `compare` uses. The simulation currently runs about 
 - Developed and tested on Linux x86_64 with GCC and Clang, and verified on Windows x86_64 with MSVC: the whole GDScript
   test suite compiles and passes natively there (1540/1540 functions, 499/499 assertions) and the benchmark project
   produces identical results to the VM. macOS, mobile and web are untested.
-- Requires Godot 4.7.2 with the Grit patch and custom export templates.
+- Requires Godot 4.7.2 with the Grit patches and custom export templates.
 - Native code only runs in exported games; the editor always uses the VM.
 - Breakpoints and stepping in native code are implemented for debug templates but have not been tested with the
   remote debugger yet. The debugger shows no local variables for native functions, and native functions do not appear
