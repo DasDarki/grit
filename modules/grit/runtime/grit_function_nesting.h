@@ -18,10 +18,19 @@ class GritFunctionNesting {
 
 	GritFunctionNesting *parent = nullptr;
 	GritFunctionNesting *root = this;
+	bool active = true;
 	LocalVector<Entry> entries;
 	uint32_t debug_mark = 0;
 
 public:
+	void leave() {
+		if (!active) {
+			return;
+		}
+		active = false;
+		current = parent;
+	}
+
 	bool is_nested() const { return parent != nullptr; }
 
 	void add(const StringName &p_name, int p_line, Payload &&p_payload) {
@@ -69,7 +78,7 @@ public:
 	}
 
 	~GritFunctionNesting() {
-		current = parent;
+		leave();
 	}
 
 	GritFunctionNesting(const GritFunctionNesting &) = delete;

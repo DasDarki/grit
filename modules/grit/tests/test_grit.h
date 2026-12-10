@@ -6,6 +6,7 @@
 
 #include "grit/compiler/grit_recording_code_generator.h"
 #include "grit/compiler/grit_source_writer.h"
+#include "grit/runtime/grit_function_nesting.h"
 #include "grit/runtime/grit_registry.h"
 
 #include "modules/gdscript/tests/gdscript_test_runner.h"
@@ -47,6 +48,50 @@ TEST_CASE("[Modules][Grit] Generate conformance code" * doctest::skip()) {
 		print_line(vformat("Grit rejection: %5d  %s", entry.value, entry.key));
 	}
 	CHECK(writer.write(output_directory, "conformance", false) == OK);
+}
+
+TEST_CASE("[Modules][Grit] A function that left its nesting frame takes no later function as a lambda") {
+	// A function's frame is open while its code is generated, and its lambdas are compiled in that time. Attaching the
+	// function afterwards builds its constants, which may load and compile a script that no declaration names (a
+	// stripped export keeps no function bodies): that script's functions are top-level, with lambdas of their own.
+	GritFunctionNesting<int> function;
+	{
+		GritFunctionNesting<int> lambda;
+		CHECK(lambda.is_nested());
+		lambda.add(StringName("first"), 2, 1);
+		lambda.leave();
+	}
+	{
+		GritFunctionNesting<int> lambda;
+		CHECK_MESSAGE(lambda.is_nested(), "A lambda that left its frame leaves the function's frame open.");
+		lambda.add(StringName("second"), 4, 2);
+		lambda.leave();
+	}
+	function.leave();
+
+	int other_lambdas = 0;
+	{
+		GritFunctionNesting<int> other_script_function;
+		CHECK_FALSE(other_script_function.is_nested());
+		{
+			GritFunctionNesting<int> its_lambda;
+			CHECK(its_lambda.is_nested());
+			its_lambda.add(StringName("lambda"), 3, 4);
+			its_lambda.leave();
+		}
+		other_script_function.leave();
+		other_script_function.resolve("res://other.gd::f:1", [&other_lambdas](const String &p_key, int &p_payload) {
+			CHECK(p_key == "res://other.gd::f:1>lambda:3#0");
+			other_lambdas += p_payload;
+		});
+	}
+	CHECK(other_lambdas == 4);
+
+	int own_lambdas = 0;
+	function.resolve("res://first.gd::g:1", [&own_lambdas](const String &, int &p_payload) {
+		own_lambdas += p_payload;
+	});
+	CHECK_MESSAGE(own_lambdas == 3, "The function keeps exactly its own two lambdas.");
 }
 
 TEST_CASE("[Modules][Grit] Native coverage") {

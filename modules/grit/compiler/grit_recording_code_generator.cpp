@@ -167,6 +167,7 @@ void GritRecordingCodeGenerator::write_start(GDScript *p_script, const StringNam
 
 GDScriptFunction *GritRecordingCodeGenerator::write_end() {
 	GDScriptFunction *function = bytecode.write_end();
+	nesting.leave();
 	String root_key;
 	if (is_recording) {
 		GritFunction recorded = builder.finish(initial_line, signature.describe());
