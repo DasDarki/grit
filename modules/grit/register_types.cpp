@@ -33,15 +33,7 @@ static GDScriptCodeGenerator *grit_create_code_generator() {
 static void grit_editor_init() {
 	Ref<GritExportPlugin> export_plugin;
 	export_plugin.instantiate();
-	EditorExport *editor_export = EditorExport::get_singleton();
-	const Vector<Ref<EditorExportPlugin>> other_plugins = editor_export->get_export_plugins();
-	for (const Ref<EditorExportPlugin> &plugin : other_plugins) {
-		editor_export->remove_export_plugin(plugin);
-	}
-	editor_export->add_export_plugin(export_plugin);
-	for (const Ref<EditorExportPlugin> &plugin : other_plugins) {
-		editor_export->add_export_plugin(plugin);
-	}
+	EditorExport::get_singleton()->add_export_plugin(export_plugin);
 }
 #endif
 

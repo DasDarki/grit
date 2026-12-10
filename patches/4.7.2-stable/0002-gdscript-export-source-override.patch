@@ -1,0 +1,68 @@
+diff --git a/modules/gdscript/gdscript.h b/modules/gdscript/gdscript.h
+--- a/modules/gdscript/gdscript.h
++++ b/modules/gdscript/gdscript.h
+@@ -660,6 +660,11 @@ public:
+ 	void add_orphan_subclass(const String &p_qualified_name, const ObjectID &p_subclass);
+ 	Ref<GDScript> get_orphan_subclass(const String &p_qualified_name);
+ 
++#ifdef TOOLS_ENABLED
++	typedef bool (*ExportSourceOverride)(const String &p_path, String &r_source);
++	static void set_export_source_override(ExportSourceOverride p_override);
++#endif
++
+ 	GDScriptLanguage();
+ 	~GDScriptLanguage();
+ };
+diff --git a/modules/gdscript/register_types.cpp b/modules/gdscript/register_types.cpp
+--- a/modules/gdscript/register_types.cpp
++++ b/modules/gdscript/register_types.cpp
+@@ -80,6 +80,12 @@ GDScriptCache *gdscript_cache = nullptr;
+ 
+ Ref<GDScriptEditorTranslationParserPlugin> gdscript_translation_parser_plugin;
+ 
++static GDScriptLanguage::ExportSourceOverride export_source_override = nullptr;
++
++void GDScriptLanguage::set_export_source_override(ExportSourceOverride p_override) {
++	export_source_override = p_override;
++}
++
+ class EditorExportGDScript : public EditorExportPlugin {
+ 	GDCLASS(EditorExportGDScript, EditorExportPlugin);
+ 
+@@ -97,18 +103,31 @@ protected:
+ 	}
+ 
+ 	virtual void _export_file(const String &p_path, const String &p_type, const HashSet<String> &p_features) override {
+-		if (p_path.get_extension() != "gd" || script_mode == EditorExportPreset::MODE_SCRIPT_TEXT) {
++		if (p_path.get_extension() != "gd") {
+ 			return;
+ 		}
+ 
+-		Vector<uint8_t> file = FileAccess::get_file_as_bytes(p_path);
+-		if (file.is_empty()) {
++		// An overridden source replaces the script's file in every mode, so no other export plugin needs to handle it.
++		String source;
++		const bool overridden = export_source_override && export_source_override(p_path, source);
++		if (script_mode == EditorExportPreset::MODE_SCRIPT_TEXT) {
++			if (overridden) {
++				add_file(p_path, source.to_utf8_buffer(), false);
++				skip();
++			}
+ 			return;
+ 		}
+ 
+-		String source = String::utf8(reinterpret_cast<const char *>(file.ptr()), file.size());
++		if (!overridden) {
++			Vector<uint8_t> raw = FileAccess::get_file_as_bytes(p_path);
++			if (raw.is_empty()) {
++				return;
++			}
++			source = String::utf8(reinterpret_cast<const char *>(raw.ptr()), raw.size());
++		}
++
+ 		GDScriptTokenizerBuffer::CompressMode compress_mode = script_mode == EditorExportPreset::MODE_SCRIPT_BINARY_TOKENS_COMPRESSED ? GDScriptTokenizerBuffer::COMPRESS_ZSTD : GDScriptTokenizerBuffer::COMPRESS_NONE;
+-		file = GDScriptTokenizerBuffer::parse_code_string(source, compress_mode);
++		Vector<uint8_t> file = GDScriptTokenizerBuffer::parse_code_string(source, compress_mode);
+ 		if (file.is_empty()) {
+ 			return;
+ 		}
