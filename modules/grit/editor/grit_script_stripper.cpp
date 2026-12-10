@@ -31,11 +31,11 @@ String GritScriptStripper::stub(const GDScriptParser::DataType &p_type, const GD
 				return String();
 			}
 			String type_text;
-			for (int i = 0; i < p_type_node->type_chain.size(); i++) {
-				if (i > 0) {
+			for (const GDScriptParser::IdentifierNode *identifier : p_type_node->type_chain) {
+				if (!type_text.is_empty()) {
 					type_text += ".";
 				}
-				type_text += String(p_type_node->type_chain[i]->name);
+				type_text += String(identifier->name);
 			}
 			return type_text.is_empty() ? String() : "return 0 as " + type_text;
 		}

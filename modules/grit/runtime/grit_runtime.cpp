@@ -1769,7 +1769,7 @@ static Object *iterated_object(const Variant &p_container, const GritFrame &p_fr
 
 #ifdef DEBUG_ENABLED
 static void report_iterator_error(Object *p_object, const String &p_method, const GritFrame &p_frame, int p_line) {
-	report_error(p_frame, p_line, vformat(R"(There was an error calling "%s" on iterator object of type "%s".)", p_method, GDScript::debug_get_script_name(p_object->get_script_instance()->get_script())));
+	report_error(p_frame, p_line, vformat(R"(There was an error calling "%s" on iterator object of type "%s".)", p_method, p_object));
 }
 #endif
 
