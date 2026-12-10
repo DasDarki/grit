@@ -98,13 +98,19 @@ def setup(arguments):
             run(["git", "clone", "--depth", "1", "--branch", GODOT_TAG, GODOT_REMOTE, engine])
 
     for patch in sorted(PATCH_DIRECTORY.glob("*.patch")):
-        already_applied = subprocess.run(
-            ["git", "-C", str(engine), "apply", "--reverse", "--check", str(patch)], capture_output=True
-        )
-        if already_applied.returncode == 0:
+        if is_patch_applied(engine, patch):
             print(f"Patch already applied: {patch.name}")
             continue
         run(["git", "-C", engine, "apply", patch])
+
+
+def is_patch_applied(engine, patch):
+    check = subprocess.run(["git", "-C", str(engine), "apply", "--reverse", "--check", str(patch)], capture_output=True)
+    return check.returncode == 0
+
+
+def missing_patches(engine):
+    return [patch.name for patch in sorted(PATCH_DIRECTORY.glob("*.patch")) if not is_patch_applied(engine, patch)]
 
 
 def scons_command():
@@ -119,6 +125,11 @@ def build(arguments):
     if getattr(arguments, "encrypt", False):
         define_pck_encryption()
 
+    engine = Path(arguments.engine).resolve()
+    missing = missing_patches(engine)
+    if missing:
+        sys.exit(f"{engine} is missing the Grit patches {', '.join(missing)}. Run: python tools/grit.py setup")
+
     command = [
         *scons_command(),
         f"platform={host_platform()}",
@@ -129,7 +140,7 @@ def build(arguments):
     if arguments.generated:
         command.append(f"grit_generated={Path(arguments.generated).resolve()}")
     command += arguments.scons_arguments
-    run(command, cwd=Path(arguments.engine).resolve())
+    run(command, cwd=engine)
 
 
 def perform_export(engine, project, preset, output, target, jobs, scons_arguments):
