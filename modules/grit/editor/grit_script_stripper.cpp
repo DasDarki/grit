@@ -11,15 +11,7 @@ void GritScriptStripper::set_line(int p_line, const String &p_text) {
 	lines.write[p_line - 1] = original.ends_with("\r") ? p_text + "\r" : p_text;
 }
 
-String GritScriptStripper::node_text(const GDScriptParser::Node *p_node) const {
-	if (!p_node || p_node->start_line != p_node->end_line || p_node->start_line < 1 || p_node->start_line > lines.size()) {
-		return String();
-	}
-	const String &line = lines[p_node->start_line - 1];
-	return line.substr(p_node->start_column - 1, p_node->end_column - p_node->start_column).strip_edges();
-}
-
-String GritScriptStripper::stub(const GDScriptParser::DataType &p_type, const GDScriptParser::Node *p_type_node) const {
+String GritScriptStripper::stub(const GDScriptParser::DataType &p_type, const GDScriptParser::TypeNode *p_type_node) const {
 	switch (p_type.kind) {
 		case GDScriptParser::DataType::BUILTIN:
 			switch (p_type.builtin_type) {
@@ -33,7 +25,16 @@ String GritScriptStripper::stub(const GDScriptParser::DataType &p_type, const GD
 					return "return " + Variant::get_type_name(p_type.builtin_type) + "()";
 			}
 		case GDScriptParser::DataType::ENUM: {
-			const String type_text = node_text(p_type_node);
+			if (!p_type_node) {
+				return String();
+			}
+			String type_text;
+			for (int i = 0; i < p_type_node->type_chain.size(); i++) {
+				if (i > 0) {
+					type_text += ".";
+				}
+				type_text += String(p_type_node->type_chain[i]->name);
+			}
 			return type_text.is_empty() ? String() : "return 0 as " + type_text;
 		}
 		case GDScriptParser::DataType::NATIVE:
@@ -121,5 +122,11 @@ Error GritScriptStripper::strip(const String &p_path, const String &p_source, co
 
 	strip_class(parser.get_tree(), p_path);
 	r_stripped = String("\n").join(lines);
+	GDScriptParser verify_parser;
+	Error verify_error = verify_parser.parse(r_stripped, p_path, false);
+	if (verify_error != OK) {
+		ERR_PRINT(vformat("Grit: stripped script \"%s\" failed to parse.", p_path));
+		return verify_error;
+	}
 	return OK;
 }

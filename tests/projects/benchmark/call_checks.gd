@@ -1,5 +1,11 @@
 extends RefCounted
 
+enum Suit { CLUBS, HEARTS, SPADES }
+
+var suit: Suit:
+	get:
+		return Suit.SPADES
+
 
 class Shape:
 	extends RefCounted
@@ -79,6 +85,12 @@ func sum_positive(values: Array[int]) -> int:
 	return total
 
 
+## Returns an enum, as does the getter of [member suit]: the stripped export replaces both bodies with a stub that
+## must still parse, "return 0 as Suit".
+func next_suit(current: Suit) -> Suit:
+	return Suit.SPADES if current == Suit.HEARTS else Suit.HEARTS
+
+
 func run() -> Array:
 	var results := []
 	results.append([Shape.new().describe(), Square.new().describe()])
@@ -101,4 +113,5 @@ func run() -> Array:
 	if survived:
 		freer.free()
 	results.append(survived)
+	results.append([next_suit(Suit.HEARTS), next_suit(Suit.SPADES), suit])
 	return results
