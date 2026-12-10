@@ -2,6 +2,7 @@
 
 #include "tests/test_macros.h"
 
+#include "grit/grit_godot_compat.h"
 #include "grit/runtime/grit_runtime.h"
 
 #include "core/object/class_db.h"
@@ -41,7 +42,9 @@ TEST_CASE("[Modules][Grit] A GDExtension object's own properties get no direct a
 	ObjectGDExtension extension = {};
 	extension.parent_class_name = "Object";
 	extension.class_name = class_name;
+#if !GRIT_GODOT_AT_LEAST(4, 8)
 	extension.create_gdtype();
+#endif
 	ClassDB::register_extension_class(&extension);
 	ClassDB::bind_method_custom(class_name, memnew(ReleaseExtensionMethod("get_extension_value", 0, true)));
 	ClassDB::bind_method_custom(class_name, memnew(ReleaseExtensionMethod("set_extension_value", 1, false)));
