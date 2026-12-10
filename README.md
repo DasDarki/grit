@@ -7,7 +7,7 @@
 
 <h1 align="center">Grit</h1>
 
-<p align="center">Ahead-of-time compilation of GDScript to native code for Godot 4.7</p>
+<p align="center">Ahead-of-time compilation of GDScript to native code for Godot 4.7 and 4.8</p>
 
 > [!WARNING]
 > Grit is **highly experimental**. It needs a patched engine, custom export templates and has so far only been
@@ -128,7 +128,11 @@ grit setup
 grit build editor
 ```
 
-By default the engine lives in `../godot-4.7`; use `--engine` to pick another location, or
+Grit builds against Godot 4.7.2-stable by default. Pass `--godot 4.8` before the command to use Godot 4.8-stable
+instead, for example `grit --godot 4.8 setup` and `grit --godot 4.8 build editor`. Building Godot 4.8 needs zstd
+support in Python: Python 3.14+ has it built in, older versions need `pip install zstandard`. `grit --godot 4.8 doctor` checks for it.
+
+By default the engine lives in `../godot-4.7` or `../godot-4.8`; use `--engine` to pick another location, or
 `setup --godot-repository <path>` to create a worktree from an existing Godot clone. Additional SCons options can be
 appended to any command, for example `linker=lld`.
 
@@ -264,7 +268,7 @@ and the time, which is what `compare` uses. The simulation currently runs about 
 - Developed and tested on Linux x86_64 with GCC and Clang, and verified on Windows x86_64 with MSVC: the whole GDScript
   test suite compiles and passes natively there (1540/1540 functions, 499/499 assertions) and the benchmark project
   produces identical results to the VM. macOS, mobile and web are untested.
-- Requires Godot 4.7.2 with the Grit patches and custom export templates.
+- Requires Godot 4.7.2 or 4.8 with the Grit patches and custom export templates.
 - Native code only runs in exported games; the editor always uses the VM.
 - Breakpoints and stepping in native code are implemented for debug templates but have not been tested with the
   remote debugger yet. The debugger shows no local variables for native functions, and native functions do not appear

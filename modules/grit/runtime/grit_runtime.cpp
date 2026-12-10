@@ -21,10 +21,10 @@ static String script_display_name(const Ref<Script> &p_script) {
 }
 
 static String element_type_name(Variant::Type p_builtin_type, const StringName &p_native_type, const Ref<Script> &p_script_type) {
-	if (p_script_type.is_valid() && p_script_type->is_valid()) {
+	if (p_script_type.is_valid() && GritCompat::is_script_valid(p_script_type.ptr())) {
 		return script_display_name(p_script_type);
 	} else if (p_native_type != StringName()) {
-		return p_native_type.operator String();
+		return String(p_native_type);
 	}
 	return Variant::get_type_name(p_builtin_type);
 }
@@ -79,7 +79,7 @@ static bool script_inherits(const Object *p_object, const Script *p_script_type)
 	if (!p_object || !p_object->get_script_instance()) {
 		return false;
 	}
-	const Script *script = p_object->get_script_instance()->get_script().ptr();
+	const Script *script = GritCompat::script_pointer(p_object->get_script_instance()->get_script());
 	while (script) {
 		if (script == p_script_type) {
 			return true;
@@ -769,7 +769,7 @@ bool get_named(const Variant &p_base, const StringName &p_name, Variant &r_targe
 #ifdef DEBUG_ENABLED
 	Variant result = p_base.get_named(p_name, valid);
 	if (!valid) {
-		report_error(p_frame, p_line, "Invalid access to property or key '" + p_name.operator String() + "' on a base object of type '" + value_type_name(&p_base) + "'.");
+		report_error(p_frame, p_line, "Invalid access to property or key '" + String(p_name) + "' on a base object of type '" + value_type_name(&p_base) + "'.");
 		return false;
 	}
 	r_target = std::move(result);
@@ -853,7 +853,7 @@ static bool overrides_object_call(const StringName &p_class) {
 	return ClassDB::is_parent_class(p_class, Script::get_class_static());
 }
 
-static void resolve_accessor(const StringName &p_class, const StringName &p_method_name, MethodBind *p_direct_method, int p_index, bool p_is_setter, PropertyAccessor &r_accessor) {
+static void resolve_accessor(const StringName &p_class, const StringName &p_method_name, const MethodBind *p_direct_method, int p_index, bool p_is_setter, PropertyAccessor &r_accessor) {
 	r_accessor.method_name = p_method_name;
 	r_accessor.index = p_index;
 	r_accessor.is_call = p_direct_method == nullptr;
@@ -890,6 +890,22 @@ void resolve_property_accessors(const StringName &p_class, const StringName &p_n
 	ClassDB::Locker::Lock lock(ClassDB::Locker::STATE_READ);
 	const ClassDB::ClassInfo *type = ClassDB::classes.getptr(p_class);
 
+#if GRIT_GODOT_AT_LEAST(4, 8)
+	if (!type) {
+		return;
+	}
+	const GDType::Member *member = type->gdtype->members().getptr(p_name);
+	if (!member || member->type != GDType::Member::Type::PROPERTY) {
+		return;
+	}
+	const GDType::Member::Property &property = member->payload.property;
+	if (property.getter) {
+		resolve_accessor(p_class, property.getter->get_name(), property.index < 0 ? property.getter : nullptr, property.index, false, r_accessors.getter);
+	}
+	if (property.setter) {
+		resolve_accessor(p_class, property.setter->get_name(), property.setter, property.index, true, r_accessors.setter);
+	}
+#else
 	for (const ClassDB::ClassInfo *check = type; check; check = check->inherits_ptr) {
 		const ClassDB::PropertySetGet *property = check->property_setget.getptr(p_name);
 		if (property) {
@@ -912,6 +928,7 @@ void resolve_property_accessors(const StringName &p_class, const StringName &p_n
 			break;
 		}
 	}
+#endif
 }
 
 const PropertyAccessors *insert_property_accessors(PropertyCache &r_cache, const GDType *p_type, const StringName &p_name) {
@@ -1303,7 +1320,7 @@ Variant *writable_script_member(const Variant &p_base, const StringName &p_name,
 
 void stack_overflow(GDScriptFunction *p_function, GDScriptInstance *p_instance) {
 #ifdef DEBUG_ENABLED
-	const bool instance_valid = p_instance && ObjectDB::get_instance(GritRuntimeAccess::get_owner_id(p_instance)) != nullptr && GritRuntimeAccess::get_instance_script(p_instance)->is_valid();
+	const bool instance_valid = p_instance && ObjectDB::get_instance(GritRuntimeAccess::get_owner_id(p_instance)) != nullptr && GritCompat::is_script_valid(GritRuntimeAccess::get_instance_script(p_instance));
 	String file;
 	if (instance_valid && !GritRuntimeAccess::get_instance_script(p_instance)->get_script_path().is_empty()) {
 		file = GritRuntimeAccess::get_instance_script(p_instance)->get_script_path();
@@ -1434,7 +1451,7 @@ void complete_resumed(GDScriptFunction::CallState *p_state, const Variant &p_res
 	p_state->completed.emit(arguments, 1);
 }
 
-bool call_method_bind(MethodBind *p_method, const Variant &p_base, const Variant **p_args, int p_argcount, Variant *r_return, const GritFrame &p_frame, int p_line) {
+bool call_method_bind(const MethodBind *p_method, const Variant &p_base, const Variant **p_args, int p_argcount, Variant *r_return, const GritFrame &p_frame, int p_line) {
 	Object *object = nullptr;
 	if (!resolve_method_base(p_method, p_base, object, p_frame, p_line)) {
 		return false;
@@ -1463,7 +1480,7 @@ bool call_method_bind(MethodBind *p_method, const Variant &p_base, const Variant
 	return true;
 }
 
-bool call_method_bind_validated(MethodBind *p_method, const Variant &p_base, const Variant **p_args, Variant &r_return, const GritFrame &p_frame, int p_line) {
+bool call_method_bind_validated(const MethodBind *p_method, const Variant &p_base, const Variant **p_args, Variant &r_return, const GritFrame &p_frame, int p_line) {
 	Object *object = nullptr;
 	if (!resolve_method_base(p_method, p_base, object, p_frame, p_line)) {
 		return false;
@@ -1478,7 +1495,7 @@ bool call_method_bind_validated(MethodBind *p_method, const Variant &p_base, con
 	return true;
 }
 
-bool call_method_bind_pointer(MethodBind *p_method, const Variant &p_base, const void **p_args, void *r_return, const GritFrame &p_frame, int p_line) {
+bool call_method_bind_pointer(const MethodBind *p_method, const Variant &p_base, const void **p_args, void *r_return, const GritFrame &p_frame, int p_line) {
 	Object *object = nullptr;
 	if (!resolve_method_base(p_method, p_base, object, p_frame, p_line)) {
 		return false;
@@ -1532,7 +1549,7 @@ bool call_builtin_static(Variant::Type p_type, const StringName &p_method, const
 #ifdef DEBUG_ENABLED
 	if (call_error.error != Callable::CallError::CALL_OK) {
 		r_return = result;
-		report_error(p_frame, p_line, GritRuntimeAccess::get_call_error(p_frame.function, "static function '" + p_method.operator String() + "' in type '" + Variant::get_type_name(p_type) + "'", p_args, p_argcount, result, call_error));
+		report_error(p_frame, p_line, GritRuntimeAccess::get_call_error(p_frame.function, "static function '" + String(p_method) + "' in type '" + Variant::get_type_name(p_type) + "'", p_args, p_argcount, result, call_error));
 		return false;
 	}
 #endif
@@ -1540,17 +1557,17 @@ bool call_builtin_static(Variant::Type p_type, const StringName &p_method, const
 	return true;
 }
 
-bool call_native_static(MethodBind *p_method, const Variant **p_args, int p_argcount, Variant &r_return, const GritFrame &p_frame, int p_line) {
+bool call_native_static(const MethodBind *p_method, const Variant **p_args, int p_argcount, Variant &r_return, const GritFrame &p_frame, int p_line) {
 	Callable::CallError call_error;
 	r_return = p_method->call(nullptr, p_args, p_argcount, call_error);
 	if (call_error.error != Callable::CallError::CALL_OK) {
-		report_error(p_frame, p_line, GritRuntimeAccess::get_call_error(p_frame.function, "static function '" + p_method->get_name().operator String() + "' in type '" + p_method->get_instance_class().operator String() + "'", p_args, p_argcount, r_return, call_error));
+		report_error(p_frame, p_line, GritRuntimeAccess::get_call_error(p_frame.function, "static function '" + String(p_method->get_name()) + "' in type '" + String(p_method->get_instance_class()) + "'", p_args, p_argcount, r_return, call_error));
 		return false;
 	}
 	return true;
 }
 
-void call_native_static_validated(MethodBind *p_method, const Variant **p_args, Variant &r_return) {
+void call_native_static_validated(const MethodBind *p_method, const Variant **p_args, Variant &r_return) {
 	if (p_method->has_return()) {
 		prepare(r_return, p_method->get_return_info().type);
 		p_method->validated_call(nullptr, p_args, &r_return);
@@ -1576,7 +1593,7 @@ bool call_super(const StringName &p_method, const Variant **p_args, int p_argcou
 		r_return = (*function)->call(p_frame.instance, p_args, p_argcount, call_error);
 	} else if (GritRuntimeAccess::get_native_class(script)) {
 		if (p_method != GDScriptLanguage::get_singleton()->strings._init) {
-			MethodBind *method = ClassDB::get_method(GritRuntimeAccess::get_native_class(script)->get_name(), p_method);
+			const MethodBind *method = ClassDB::get_method(GritRuntimeAccess::get_native_class(script)->get_name(), p_method);
 			if (!method) {
 				call_error.error = Callable::CallError::CALL_ERROR_INVALID_METHOD;
 			} else if (!p_frame.instance) {
@@ -1590,7 +1607,7 @@ bool call_super(const StringName &p_method, const Variant **p_args, int p_argcou
 	}
 
 	if (call_error.error != Callable::CallError::CALL_OK) {
-		report_error(p_frame, p_line, GritRuntimeAccess::get_call_error(p_frame.function, "function '" + p_method.operator String() + "'", p_args, p_argcount, r_return, call_error));
+		report_error(p_frame, p_line, GritRuntimeAccess::get_call_error(p_frame.function, "function '" + String(p_method) + "'", p_args, p_argcount, r_return, call_error));
 		return false;
 	}
 	return true;
@@ -1733,5 +1750,78 @@ bool iterate_next(const Variant &p_container, Variant &r_counter, Variant &r_ite
 #endif
 	return true;
 }
+
+#if GRIT_GODOT_AT_LEAST(4, 8)
+static Object *iterated_object(const Variant &p_container, const GritFrame &p_frame, int p_line) {
+#ifdef DEBUG_ENABLED
+	bool was_freed = false;
+	Object *object = p_container.get_validated_object_with_check(was_freed);
+	if (was_freed) {
+		report_error(p_frame, p_line, "Trying to iterate on a previously freed object.");
+	} else if (!object) {
+		report_error(p_frame, p_line, "Trying to iterate on a null value.");
+	}
+	return object;
+#else
+	return p_container.get_validated_object();
+#endif
+}
+
+#ifdef DEBUG_ENABLED
+static void report_iterator_error(Object *p_object, const String &p_method, const GritFrame &p_frame, int p_line) {
+	report_error(p_frame, p_line, vformat(R"(There was an error calling "%s" on iterator object of type "%s".)", p_method, p_object));
+}
+#endif
+
+static bool get_object_iterator(Object *p_object, Variant &r_state, Variant &r_iterator, const GritFrame &p_frame, int p_line) {
+	const Variant *state = &(*VariantInternal::get_array(&r_state))[0];
+	Callable::CallError call_error;
+	r_iterator = p_object->callp(CoreStringName(_iter_get), &state, 1, call_error);
+#ifdef DEBUG_ENABLED
+	if (call_error.error != Callable::CallError::CALL_OK) {
+		report_iterator_error(p_object, "_iter_get", p_frame, p_line);
+		return false;
+	}
+#endif
+	return true;
+}
+
+bool iterate_object_begin(const Variant &p_container, Variant &r_state, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line) {
+	Object *object = iterated_object(p_container, p_frame, p_line);
+	if (!object) {
+		return false;
+	}
+	Array state = { Variant() };
+	VariantInternal::initialize(&r_state, Variant::ARRAY);
+	*VariantInternal::get_array(&r_state) = state;
+	const Variant *argument = &r_state;
+	Callable::CallError call_error;
+	r_continue = object->callp(CoreStringName(_iter_init), &argument, 1, call_error).booleanize();
+#ifdef DEBUG_ENABLED
+	if (state.size() != 1 || call_error.error != Callable::CallError::CALL_OK) {
+		report_iterator_error(object, "_iter_next", p_frame, p_line);
+		return false;
+	}
+#endif
+	return !r_continue || get_object_iterator(object, r_state, r_iterator, p_frame, p_line);
+}
+
+bool iterate_object_next(const Variant &p_container, Variant &r_state, Variant &r_iterator, bool &r_continue, const GritFrame &p_frame, int p_line) {
+	Object *object = iterated_object(p_container, p_frame, p_line);
+	if (!object) {
+		return false;
+	}
+	const Variant *argument = &r_state;
+	Callable::CallError call_error;
+	r_continue = object->callp(CoreStringName(_iter_next), &argument, 1, call_error).booleanize();
+#ifdef DEBUG_ENABLED
+	if (VariantInternal::get_array(&r_state)->size() != 1 || call_error.error != Callable::CallError::CALL_OK) {
+		report_iterator_error(object, "_iter_next", p_frame, p_line);
+		return false;
+	}
+#endif
+	return !r_continue || get_object_iterator(object, r_state, r_iterator, p_frame, p_line);
+}
+#endif
 
 }
