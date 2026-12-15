@@ -122,11 +122,27 @@ def setup(arguments):
         if is_patch_applied(engine, patch):
             print(f"Patch already applied: {patch.name}")
             continue
-        run(["git", "-C", engine, "apply", patch])
+        run(git_apply_command(engine, str(patch)))
+
+
+def git_apply_command(engine, *args):
+    # Inside a repository git apply takes the paths of a patch from its root: run in an engine that is a subfolder of
+    # a repository, it would skip every file and exit 0. Outside a repository rev-parse fails, and git apply works in
+    # the engine itself.
+    location = subprocess.run(
+        ["git", "-C", str(engine), "rev-parse", "--show-prefix", "--show-toplevel"],
+        capture_output=True,
+        encoding="utf-8",
+    )
+    prefix, _, toplevel = location.stdout.partition("\n")
+    prefix = prefix.rstrip("/")
+    if location.returncode == 0 and prefix:
+        return ["git", "-C", toplevel.strip(), "apply", f"--directory={prefix}", *args]
+    return ["git", "-C", str(engine), "apply", *args]
 
 
 def is_patch_applied(engine, patch):
-    check = subprocess.run(["git", "-C", str(engine), "apply", "--reverse", "--check", str(patch)], capture_output=True)
+    check = subprocess.run(git_apply_command(engine, "--reverse", "--check", str(patch)), capture_output=True)
     return check.returncode == 0
 
 
