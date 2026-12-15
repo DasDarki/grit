@@ -55,7 +55,7 @@ exported game, and every function Grit cannot handle keeps running in the GDScri
 
 1. **Engine patches.** Two small patches to the GDScript module (see `patches/`) add a hook to `GDScriptFunction::call`
    that can jump into native code, let Grit plug in its own code generator and let it hand the stripped scripts to the
-   export.
+   export. A third one hands export plugins the list of files the export holds, so Grit compiles exactly those.
 2. **Recording at export.** When you export, Grit recompiles every `.gd` file of the project and every script
    embedded in a scene or resource. Its code generator forwards everything to the normal bytecode generator and
    records the same instructions into an intermediate representation. The recording mirrors the VM decisions exactly,

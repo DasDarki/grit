@@ -1,0 +1,42 @@
+diff --git a/editor/export/editor_export_platform.cpp b/editor/export/editor_export_platform.cpp
+--- a/editor/export/editor_export_platform.cpp
++++ b/editor/export/editor_export_platform.cpp
+@@ -1414,6 +1414,10 @@ Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &
+ 	LocalVector<Ref<EditorExportPlugin>> customize_resources_plugins;
+ 	LocalVector<Ref<EditorExportPlugin>> customize_scenes_plugins;
+ 
++	for (int i = 0; i < export_plugins.size(); i++) {
++		export_plugins.write[i]->export_paths = paths;
++	}
++
+ 	for (int i = 0; i < export_plugins.size(); i++) {
+ 		if (export_plugins.write[i]->_begin_customize_resources(Ref<EditorExportPlatform>(this), features_psa)) {
+ 			customize_resources_plugins.push_back(export_plugins[i]);
+diff --git a/editor/export/editor_export_plugin.h b/editor/export/editor_export_plugin.h
+--- a/editor/export/editor_export_plugin.h
++++ b/editor/export/editor_export_plugin.h
+@@ -63,6 +63,7 @@ private:
+ 	};
+ 	Vector<ExtraFile> extra_files;
+ 	bool skipped = false;
++	HashSet<String> export_paths;
+ 
+ 	Vector<String> apple_embedded_platform_frameworks;
+ 	Vector<String> apple_embedded_platform_embedded_frameworks;
+@@ -90,6 +91,7 @@ private:
+ 		apple_embedded_platform_cpp_code = "";
+ 		apple_embedded_platform_spm_packages.clear();
+ 		macos_plugin_files.clear();
++		export_paths.clear();
+ 	}
+ 
+ 	// Export
+@@ -105,6 +107,8 @@ protected:
+ 	void set_export_preset(const Ref<EditorExportPreset> &p_preset);
+ 	Ref<EditorExportPreset> get_export_preset() const;
+ 	Ref<EditorExportPlatform> get_export_platform() const;
++	// The files the export holds, as the preset selects and filters them; set before _begin_customize_resources.
++	const HashSet<String> &get_export_paths() const { return export_paths; }
+ 
+ 	void add_file(const String &p_path, const Vector<uint8_t> &p_file, bool p_remap);
+ 	void add_shared_object(const String &p_path, const Vector<String> &tags, const String &p_target = String());

@@ -10,28 +10,19 @@
 #include "modules/gdscript/gdscript_parser.h"
 
 #include "core/crypto/crypto_core.h"
-#include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 
 static constexpr const char *GRIT_FORMAT_VERSION = "grit-format-6";
 
-void GritProjectCompiler::collect_files(const String &p_directory, Vector<String> &r_scripts, Vector<String> &r_resources) {
-	Ref<DirAccess> directory = DirAccess::open(p_directory);
-	if (directory.is_null() || directory->file_exists(".gdignore")) {
-		return;
-	}
-
-	for (const String &name : directory->get_files()) {
-		const String extension = name.get_extension();
+void GritProjectCompiler::collect_files(const HashSet<String> &p_paths, Vector<String> &r_scripts, Vector<String> &r_resources) {
+	for (const String &path : p_paths) {
+		const String extension = path.get_extension();
 		if (extension == "gd") {
-			r_scripts.push_back(p_directory.path_join(name));
+			r_scripts.push_back(path);
 		} else if (extension == "tscn" || extension == "scn" || extension == "tres" || extension == "res") {
-			r_resources.push_back(p_directory.path_join(name));
+			r_resources.push_back(path);
 		}
-	}
-	for (const String &name : directory->get_directories()) {
-		collect_files(p_directory.path_join(name), r_scripts, r_resources);
 	}
 }
 
@@ -186,10 +177,10 @@ Error GritProjectCompiler::compile_script(const ScriptSource &p_source, LocalVec
 	return OK;
 }
 
-Error GritProjectCompiler::compile(const String &p_output_directory, bool p_strip, Report &r_report) {
+Error GritProjectCompiler::compile(const HashSet<String> &p_paths, const String &p_output_directory, bool p_strip, Report &r_report) {
 	Vector<String> script_paths;
 	Vector<String> resource_paths;
-	collect_files("res://", script_paths, resource_paths);
+	collect_files(p_paths, script_paths, resource_paths);
 	resource_paths.sort();
 
 	Vector<ScriptSource> sources;

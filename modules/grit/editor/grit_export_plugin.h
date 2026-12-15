@@ -7,6 +7,7 @@ class GritExportPlugin : public EditorExportPlugin {
 
 	HashMap<String, String> stripped_sources;
 	uint64_t customization_hash = 0;
+	bool export_is_debug = false;
 
 	// Godot's GDScript export plugin asks this for every script file it exports, in every script export mode, and
 	// exports the stripped source instead of the file.
