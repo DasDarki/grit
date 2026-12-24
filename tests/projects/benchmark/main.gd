@@ -61,7 +61,8 @@ func check_semantics() -> void:
 	report("matching", [Semantics.matching(1), Semantics.matching(1.0), Semantics.matching(1.5), Semantics.matching("text"), Semantics.matching([1, 2]), Semantics.matching(null), Semantics.matching(Vector2()), Semantics.matching_typed(2), Semantics.matching_typed(5)])
 	report("strip_probe", [StripProbe.marker(), StripProbe.matches_pack()])
 	var base := StripBase.new()
-	report("strip_inheritance", [base.has_method("earlier"), base.child_type().can_instantiate()])
+	var child := base.child_type()
+	report("strip_inheritance", [base.has_method("earlier"), child.can_instantiate() and child.get_base_script() == StripBase])
 	if OS.is_debug_build():
 		report("divide_by_zero", Semantics.divide(1, 0))
 		report("modulo_by_zero", Semantics.modulo(1, 0))
