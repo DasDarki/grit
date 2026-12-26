@@ -177,6 +177,12 @@ def build(arguments):
     if arguments.generated:
         command.append(f"grit_generated={Path(arguments.generated).resolve()}")
     command += arguments.scons_arguments
+    if sys.platform == "darwin":
+        keys = {argument.split("=", 1)[0] for argument in arguments.scons_arguments}
+        if "angle" not in keys:
+            command.append("angle=no")
+        if "vulkan" not in keys:
+            command.append("vulkan=no")
     run(command, cwd=engine)
 
 

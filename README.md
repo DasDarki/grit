@@ -11,7 +11,7 @@
 
 > [!WARNING]
 > Grit is **highly experimental**. It needs a patched engine, custom export templates and has so far only been
-> tested on Linux x86_64 and Windows x86_64. Expect rough edges, do not ship games with it yet and always keep a way to fall back to the
+> tested on Linux x86_64, Windows x86_64 and macOS arm64 (build, export and native run; the conformance suite has not been run on macOS). Expect rough edges, do not ship games with it yet and always keep a way to fall back to the
 > regular GDScript VM.
 
 ## What is Grit?
@@ -267,7 +267,10 @@ and the time, which is what `compare` uses. The simulation currently runs about 
 
 - Developed and tested on Linux x86_64 with GCC and Clang, and verified on Windows x86_64 with MSVC: the whole GDScript
   test suite compiles and passes natively there (1540/1540 functions, 499/499 assertions) and the benchmark project
-  produces identical results to the VM. macOS, mobile and web are untested.
+  produces identical results to the VM. On macOS arm64, building the editor and a release template, exporting a
+  project and running its native functions has been tested and works; macOS builds pass `angle=no` and `vulkan=no`
+  by default so they do not require the ANGLE and MoltenVK SDKs. Conformance and the benchmarks have not been run
+  on macOS. Mobile and web are untested.
 - Requires Godot 4.7.2 or 4.8 with the Grit patches and custom export templates.
 - Native code only runs in exported games; the editor always uses the VM.
 - Breakpoints and stepping in native code are implemented for debug templates but have not been tested with the
