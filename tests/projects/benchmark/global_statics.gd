@@ -1,8 +1,8 @@
 class_name GritGlobalStatics
 extends RefCounted
-## Static functions reached only from function bodies (call_checks.gd). Once the export strips those bodies, no
-## declaration of the project depends on this class: the game loads and compiles it while it attaches the native
-## code of the first function that calls it, and its own functions must still run natively.
+## Only function bodies in call_checks.gd reference this class. Once the export strips
+## those bodies, no declaration depends on it. Grit must still compile the class and
+## run its static functions natively.
 
 
 static func triple(value: int) -> int:

@@ -296,6 +296,13 @@ Variant load_script(const GDScript *p_context, const String &p_reference) {
 	Ref<Script> root;
 	if (context_root && context_root->get_script_path() == path) {
 		root = Ref<GDScript>(const_cast<GDScript *>(context_root));
+	} else if (context_root && !context_root->get_script_path().is_empty() && path.get_extension() == "gd") {
+		// A stripped body can be the only reference to a subclass. Compiling it here
+		// would prepare its base again and clear the methods we just attached.
+		// Let GDScriptCache finish the dependency after the current script.
+		Error err = OK;
+		root = GDScriptCache::get_shallow_script(path, err, context_root->get_script_path());
+		ERR_FAIL_COND_V_MSG(err != OK, Variant(), vformat("Grit: could not load script \"%s\".", path));
 	} else {
 		root = GDScriptCache::get_cached_script(path);
 		if (root.is_null()) {

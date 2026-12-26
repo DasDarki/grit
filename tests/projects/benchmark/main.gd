@@ -8,6 +8,7 @@ const InnerChecks = preload("res://inner_checks.gd")
 const PropertyChecks = preload("res://property_checks.gd")
 const Semantics = preload("res://semantics.gd")
 const Simulation = preload("res://simulation.gd")
+const StripBase = preload("res://strip_base.gd")
 const StripProbe = preload("res://strip_probe.gd")
 
 var only := ""
@@ -59,6 +60,9 @@ func check_semantics() -> void:
 	report("packed_results", [Semantics.count_split_pairs(), Semantics.count_packed_defaults()])
 	report("matching", [Semantics.matching(1), Semantics.matching(1.0), Semantics.matching(1.5), Semantics.matching("text"), Semantics.matching([1, 2]), Semantics.matching(null), Semantics.matching(Vector2()), Semantics.matching_typed(2), Semantics.matching_typed(5)])
 	report("strip_probe", [StripProbe.marker(), StripProbe.matches_pack()])
+	var base := StripBase.new()
+	var child := base.child_type()
+	report("strip_inheritance", [base.has_method("earlier"), child.can_instantiate() and child.get_base_script() == StripBase])
 	if OS.is_debug_build():
 		report("divide_by_zero", Semantics.divide(1, 0))
 		report("modulo_by_zero", Semantics.modulo(1, 0))
